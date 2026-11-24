@@ -24,23 +24,28 @@ def split_text(text: str, limit: int = 4000) -> list[str]:
 
 async def _render(message: Message, chunks: list[str],
                   reply_markup: InlineKeyboardMarkup | None) -> None:
+    bot = message.bot
+    if bot is None:
+        raise RuntimeError("Message is not bound to a Bot instance")
+
     chat_id = message.chat.id
     lock = _locks.setdefault(chat_id, asyncio.Lock())
     async with lock:
         old_ids = list(_screens.get(chat_id, []))
         # Only adopt messages sent by this bot, never user messages.
         if (not old_ids and message.from_user is not None
-                and message.from_user.id == message.bot.id):
+                and message.from_user.id == bot.id):
             old_ids = [message.message_id]
         new_ids: list[int] = []
         _screens[chat_id] = new_ids
+        completed = False
         try:
             for index, text in enumerate(chunks):
                 markup = reply_markup if index == len(chunks) - 1 else None
                 old_id = old_ids[index] if index < len(old_ids) else None
                 if old_id is not None:
                     try:
-                        await message.bot.edit_message_text(
+                        await bot.edit_message_text(
                             chat_id=chat_id, message_id=old_id,
                             text=text, reply_markup=markup)
                     except TelegramBadRequest as error:
@@ -60,16 +65,18 @@ async def _render(message: Message, chunks: list[str],
                 new_ids.append(sent.message_id)
             for old_id in old_ids[len(chunks):]:
                 try:
-                    await message.bot.delete_message(
+                    await bot.delete_message(
                         chat_id=chat_id, message_id=old_id)
                 except TelegramBadRequest as error:
                     logger.warning("Cannot delete old UI message %s: %s",
                                    old_id, error)
+            completed = True
         finally:
-            # Preserve unprocessed IDs if a request fails midway.
-            for old_id in old_ids[len(new_ids):]:
-                if old_id not in new_ids:
-                    new_ids.append(old_id)
+            # Preserve unprocessed IDs only if a request fails midway.
+            if not completed:
+                for old_id in old_ids[len(new_ids):]:
+                    if old_id not in new_ids:
+                        new_ids.append(old_id)
 
 
 async def edit_or_send(target, text: str,
