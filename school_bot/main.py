@@ -16,6 +16,7 @@ from database.repo import get_admin_ids, session
 from handlers import (chat_member, menu, profile, registration,
                       teacher_links)
 from handlers.admin_common import ADMIN_COMMANDS, USER_COMMANDS
+from services.chat_cleanup import ChatCleanupMiddleware
 from services.scheduler import run_scheduler
 
 logger = logging.getLogger("main")
@@ -78,6 +79,9 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher(storage=MemoryStorage())
+    cleanup = ChatCleanupMiddleware()
+    dp.message.outer_middleware(cleanup)
+    dp.callback_query.outer_middleware(cleanup)
 
     # Порядок важен: сначала команды /start и /menu.
     dp.include_router(chat_member.router)
