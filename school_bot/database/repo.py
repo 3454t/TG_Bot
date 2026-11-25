@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from config import SUPER_ADMIN_ID, TIMEZONE
+from config import SUPER_ADMIN_IDS, TIMEZONE
 from database.db import get_db
 
 GROUP_ORDER = {"profile": 0, "pe": 1, "fr_tech": 2}
@@ -226,7 +226,7 @@ async def delete_subscription(db, sub_id: int, user_id: int) -> None:
 # ---------- Админы, обращения, журнал ----------
 
 async def is_admin(db, user_id: int) -> bool:
-    if user_id == SUPER_ADMIN_ID:
+    if user_id in SUPER_ADMIN_IDS:
         return True
     cur = await db.execute(
         "SELECT 1 FROM admins WHERE telegram_id = ?", (user_id,))
@@ -235,7 +235,7 @@ async def is_admin(db, user_id: int) -> bool:
 
 async def get_admin_ids(db) -> list[int]:
     cur = await db.execute("SELECT telegram_id FROM admins")
-    ids = {SUPER_ADMIN_ID}
+    ids = set(SUPER_ADMIN_IDS)
     for r in await cur.fetchall():
         ids.add(r["telegram_id"])
     return sorted(ids)

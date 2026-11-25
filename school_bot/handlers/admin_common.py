@@ -5,7 +5,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter
 from aiogram.types import BotCommand
 
-from config import SUPER_ADMIN_ID
+from config import SUPER_ADMIN_IDS
 from database.repo import is_admin, session
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ ADMIN_COMMANDS = USER_COMMANDS + [
 
 
 class IsAdmin(BaseFilter):
-    """Пропускает только админов и суперадмина."""
+    """Пропускает админов и всех суперадминов."""
 
     async def __call__(self, event) -> bool:
         user = getattr(event, "from_user", None)
@@ -31,11 +31,11 @@ class IsAdmin(BaseFilter):
 
 
 class IsSuperAdmin(BaseFilter):
-    """Пропускает только суперадмина (ID из .env)."""
+    """Пропускает суперадминов, указанных в .env."""
 
     async def __call__(self, event) -> bool:
         user = getattr(event, "from_user", None)
-        return user is not None and user.id == SUPER_ADMIN_ID
+        return user is not None and user.id in SUPER_ADMIN_IDS
 
 
 async def display_name(bot: Bot, user_id: int) -> str:

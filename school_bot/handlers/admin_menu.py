@@ -6,7 +6,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from config import SUPER_ADMIN_ID
+from config import SUPER_ADMIN_IDS
 from database.admin_repo import get_stats
 from database.repo import session
 from handlers.admin_common import IsAdmin
@@ -26,7 +26,7 @@ ROLE_LABELS = {"student": "учеников", "parent": "родителей",
 @router.message(Command("admin"))
 async def cmd_admin(message: Message, state: FSMContext) -> None:
     await state.clear()
-    is_super = message.from_user.id == SUPER_ADMIN_ID
+    is_super = message.from_user.id in SUPER_ADMIN_IDS
     await message.answer(TITLE, reply_markup=admin_menu_kb(is_super))
 
 
@@ -34,7 +34,7 @@ async def cmd_admin(message: Message, state: FSMContext) -> None:
 async def open_admin_menu(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await callback.answer()
-    is_super = callback.from_user.id == SUPER_ADMIN_ID
+    is_super = callback.from_user.id in SUPER_ADMIN_IDS
     await edit_or_send(callback, TITLE, admin_menu_kb(is_super))
 
 

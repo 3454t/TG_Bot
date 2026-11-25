@@ -8,7 +8,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (BotCommandScopeChat, CallbackQuery, Message,
                            MessageOriginUser)
 
-from config import SUPER_ADMIN_ID
+from config import SUPER_ADMIN_IDS
 from database.admin_repo import (add_admin, admin_exists, get_admins,
                                  get_recent_actions, remove_admin)
 from database.repo import log_action, session
@@ -48,13 +48,16 @@ async def show_admins(target, bot: Bot) -> None:
         admins = await get_admins(db)
     rows = []
     for admin in admins:
+        if admin["telegram_id"] in SUPER_ADMIN_IDS:
+            continue
         name = await display_name(bot, admin["telegram_id"])
         rows.append((admin["telegram_id"], name))
 
-    lines = [
-        "👥 <b>Администраторы</b>",
-        f"Суперадмин: <code>{SUPER_ADMIN_ID}</code> (это вы)",
-    ]
+    lines = ["👥 <b>Администраторы</b>", "Суперадмины:"]
+    for super_id in sorted(SUPER_ADMIN_IDS):
+        name = await display_name(bot, super_id)
+        lines.append(f"• {html.escape(name)} — <code>{super_id}</code>")
+    lines.append("Список суперадминов изменяется в .env.")
     if rows:
         lines.append("\nАдмины:")
         for admin_id, name in rows:
@@ -108,8 +111,8 @@ async def receive_new_admin(message: Message, state: FSMContext,
             "Отправьте число (Telegram ID) или перешлите сообщение "
             "пользователя.")
         return
-    if new_id == SUPER_ADMIN_ID:
-        await message.answer("Это вы: вы уже суперадмин.")
+    if new_id in SUPER_ADMIN_IDS:
+        await message.answer("Этот пользователь уже суперадмин.")
         return
 
     async with session() as db:
@@ -142,6 +145,10 @@ async def receive_new_admin(message: Message, state: FSMContext,
 @router.callback_query(F.data.startswith("adm:adel:"))
 async def confirm_remove(callback: CallbackQuery, bot: Bot) -> None:
     admin_id = int(callback.data.split(":")[2])
+    if admin_id in SUPER_ADMIN_IDS:
+        await callback.answer(
+            "Права суперадмина изменяются только в .env.", show_alert=True)
+        return
     await callback.answer()
     name = await display_name(bot, admin_id)
     await edit_or_send(
@@ -155,6 +162,10 @@ async def confirm_remove(callback: CallbackQuery, bot: Bot) -> None:
 @router.callback_query(F.data.startswith("adm:adely:"))
 async def remove_confirmed(callback: CallbackQuery, bot: Bot) -> None:
     admin_id = int(callback.data.split(":")[2])
+    if admin_id in SUPER_ADMIN_IDS:
+        await callback.answer(
+            "Права суперадмина изменяются только в .env.", show_alert=True)
+        return
     async with session() as db:
         await remove_admin(db, admin_id)
         await log_action(
