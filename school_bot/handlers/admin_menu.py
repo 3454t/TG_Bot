@@ -25,6 +25,8 @@ ROLE_LABELS = {"student": "учеников", "parent": "родителей",
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message, state: FSMContext) -> None:
+    if message.from_user is None:
+        return
     await state.clear()
     is_super = message.from_user.id in SUPER_ADMIN_IDS
     await message.answer(TITLE, reply_markup=admin_menu_kb(is_super))
@@ -69,4 +71,5 @@ async def show_stats(callback: CallbackQuery) -> None:
         "\nРодитель с несколькими детьми учитывается в каждом классе, "
         "а в общем числе один раз.")
 
-    await send_long(callback.message, "\n".join(lines), back_admin_kb())
+    if isinstance(callback.message, Message):
+        await send_long(callback.message, "\n".join(lines), back_admin_kb())

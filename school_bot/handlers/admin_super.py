@@ -94,6 +94,9 @@ async def ask_new_admin(callback: CallbackQuery, state: FSMContext) -> None:
 @router.message(AddAdmin.waiting)
 async def receive_new_admin(message: Message, state: FSMContext,
                             bot: Bot) -> None:
+    if message.from_user is None:
+        return
+    actor_id = message.from_user.id
     new_id = None
     origin = message.forward_origin
     if isinstance(origin, MessageOriginUser):
@@ -119,9 +122,9 @@ async def receive_new_admin(message: Message, state: FSMContext,
         if await admin_exists(db, new_id):
             await message.answer("Этот пользователь уже админ.")
             return
-        await add_admin(db, new_id, message.from_user.id)
+        await add_admin(db, new_id, actor_id)
         await log_action(
-            db, message.from_user.id, "admin_added", f"id={new_id}")
+            db, actor_id, "admin_added", f"id={new_id}")
         await db.commit()
 
     await state.clear()
@@ -144,7 +147,16 @@ async def receive_new_admin(message: Message, state: FSMContext,
 
 @router.callback_query(F.data.startswith("adm:adel:"))
 async def confirm_remove(callback: CallbackQuery, bot: Bot) -> None:
-    admin_id = int(callback.data.split(":")[2])
+    data = callback.data
+    if data is None:
+        await callback.answer()
+        return
+    try:
+        admin_id = int(data.split(":")[2])
+    except (IndexError, ValueError):
+        await callback.answer(
+            "Некорректная кнопка. Откройте /admin заново.", show_alert=True)
+        return
     if admin_id in SUPER_ADMIN_IDS:
         await callback.answer(
             "Права суперадмина изменяются только в .env.", show_alert=True)
@@ -161,7 +173,16 @@ async def confirm_remove(callback: CallbackQuery, bot: Bot) -> None:
 
 @router.callback_query(F.data.startswith("adm:adely:"))
 async def remove_confirmed(callback: CallbackQuery, bot: Bot) -> None:
-    admin_id = int(callback.data.split(":")[2])
+    data = callback.data
+    if data is None:
+        await callback.answer()
+        return
+    try:
+        admin_id = int(data.split(":")[2])
+    except (IndexError, ValueError):
+        await callback.answer(
+            "Некорректная кнопка. Откройте /admin заново.", show_alert=True)
+        return
     if admin_id in SUPER_ADMIN_IDS:
         await callback.answer(
             "Права суперадмина изменяются только в .env.", show_alert=True)
@@ -196,4 +217,5 @@ async def show_journal(callback: CallbackQuery) -> None:
         lines.append(
             f"{row['created_at'][5:16]} | админ {row['admin_id']} | "
             f"{label}{details}")
-    await send_long(callback.message, "\n".join(lines), back_admin_kb())
+    if isinstance(callback.message, Message):
+        await send_long(callback.message, "\n".join(lines), back_admin_kb())
