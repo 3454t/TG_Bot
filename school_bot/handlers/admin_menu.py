@@ -29,7 +29,9 @@ def admin_menu_kb(is_super):
     markup = base_admin_menu_kb(is_super)
     builder = InlineKeyboardBuilder()
     builder.button(text="Права учителей", callback_data="adm:tr:list:0")
-    markup.inline_keyboard.insert(-1, builder.as_markup().inline_keyboard[0])
+    builder.button(text="Пользователи", callback_data="adm:users:0")
+    builder.adjust(1)
+    markup.inline_keyboard[-1:-1] = builder.as_markup().inline_keyboard
     return markup
 
 
@@ -171,3 +173,51 @@ async def teacher_rights_revoke(callback: CallbackQuery, state: FSMContext):
         "Подтверждение учителя отозвано. Расписание и аккаунт сохранены."
         if changed else "Запись уже изменена. Обновите список учителей.",
         kb.as_markup())
+
+
+@router.callback_query(F.data.regexp(r"^adm:users:\d+$"))
+async def registered_users(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await callback.answer()
+    per_page = 5
+    page = int(callback.data.rsplit(":", 1)[1])
+    async with session() as db:
+        cur = await db.execute("SELECT COUNT(*) FROM users")
+        total = (await cur.fetchone())[0]
+        pages = max(1, (total + per_page - 1) // per_page)
+        page = min(page, pages - 1)
+        cur = await db.execute(
+            "SELECT telegram_id, username, full_name, role, registered_at, "
+            "notifications_on, bot_blocked FROM users "
+            "ORDER BY registered_at DESC, telegram_id DESC LIMIT ? OFFSET ?",
+            (per_page, page * per_page))
+        rows = await cur.fetchall()
+    labels = {"student": "Ученик", "parent": "Родитель", "teacher": "Учитель"}
+    blocks = [
+        f"<b>Пользователи</b>\nЗарегистрировано: {total}. "
+        f"Страница {page + 1} из {pages}.\n"
+        "Это список регистраций, не статистика недавней активности."]
+    for number, row in enumerate(rows, page * per_page + 1):
+        name = html.escape((row['full_name'] or 'Без имени')[:100])
+        username = html.escape((row['username'] or '')[:64])
+        role = html.escape(labels.get(row['role'], row['role'])[:40])
+        registered = html.escape((row['registered_at'] or '—')[:32])
+        blocks.append(
+            f"<b>{number}. {name}</b>\n"
+            f"Username: {'@' + username if username else 'не указан'}\n"
+            f"Telegram ID: <code>{row['telegram_id']}</code>\n"
+            f"Роль в профиле: {role}\n"
+            f"Регистрация: {registered}\n"
+            f"Уведомления: {'включены' if row['notifications_on'] else 'выключены'}\n"
+            f"Бот заблокирован пользователем: {'да' if row['bot_blocked'] else 'нет'}")
+    if not rows:
+        blocks.append("Зарегистрированных пользователей нет.")
+    kb = InlineKeyboardBuilder()
+    if page:
+        kb.button(text="Назад", callback_data=f"adm:users:{page - 1}")
+    if page + 1 < pages:
+        kb.button(text="Далее", callback_data=f"adm:users:{page + 1}")
+    kb.button(text="Обновить", callback_data=f"adm:users:{page}")
+    kb.button(text="В админ-панель", callback_data="adm:menu")
+    kb.adjust(1)
+    await edit_or_send(callback, '\n\n'.join(blocks), kb.as_markup())
